@@ -1,0 +1,2 @@
+326 exactly 18
+Checked indices 1 through 1000000000000; 943 above 1000 required final trial division.

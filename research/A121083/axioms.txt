@@ -1,0 +1,3 @@
+'A121083.gapOneLowerBound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'A121083.primitive' depends on axioms: [propext, Classical.choice, Quot.sound]
+'A121083.count' depends on axioms: [propext, Classical.choice, Quot.sound]

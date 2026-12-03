@@ -1,68 +1,43 @@
 import OMAStatements.S_mo_219455
-import Mathlib.GroupTheory.OrderOfElement
 
+-- Credit: @nixhound
 open CategoryTheory Polynomial
-open scoped Polynomial
-
 universe u
 
-private def torsionGenerated (G : GrpCat.{u}) : Subgroup G :=
-  Subgroup.closure { g : G | IsOfFinOrder g }
+/-- The common kernel of the integer-valued characters. -/
+private def commonKernel (G : GrpCat.{u}) : Subgroup G where
+  carrier := {x | ∀ h : G →* Multiplicative ℤ, h x = 1}
+  one_mem' h := h.map_one
+  mul_mem' hx hy h := by rw [map_mul, hx h, hy h, one_mul]
+  inv_mem' hx h := by rw [map_inv, hx h, inv_one]
 
-private theorem map_mem_torsionGenerated {G H : GrpCat.{u}} (f : G ⟶ H) :
-    torsionGenerated G ≤ (torsionGenerated H).comap f.hom := by
-  refine (Subgroup.closure_le _).mpr ?_
-  intro g hg
-  exact Subgroup.mem_comap.mpr (Subgroup.subset_closure (f.hom.isOfFinOrder hg))
+private def kernelFunctor : GrpCat.{u} ⥤ GrpCat.{u} where
+  obj G := GrpCat.of (commonKernel G)
+  map {G H} f := GrpCat.ofHom ((f.hom.comp (commonKernel G).subtype).codRestrict _
+    (fun x h ↦ x.property (h.comp f.hom)))
 
-private def torsionGeneratedFunctor : GrpCat.{u} ⥤ GrpCat.{u} where
-  obj G := GrpCat.of (torsionGenerated G)
-  map f := GrpCat.ofHom <|
-    (f.hom.comp (torsionGenerated _).subtype).codRestrict _
-      fun x => map_mem_torsionGenerated f x.property
-  map_id _ := by
-    apply GrpCat.ext
-    intro x
-    rfl
-  map_comp _ _ := by
-    apply GrpCat.ext
-    intro x
-    rfl
-
-private theorem torsionGeneratedFunctor_nonidentity :
-    ¬ Nonempty (torsionGeneratedFunctor.{u} ≅ 𝟭 GrpCat.{u}) := by
-  rintro ⟨iso⟩
+private theorem nonidentity : ¬ Nonempty (kernelFunctor.{u} ≅ 𝟭 _) := by
+  rintro ⟨e⟩
   let G := GrpCat.of (ULift.{u} (Multiplicative ℤ))
-  have h : torsionGenerated G ≤ ⊥ := by
-    refine (Subgroup.closure_le _).mpr ?_
-    intro x hx
-    have down := (MulEquiv.ulift : G ≃* Multiplicative ℤ)
-    have horder : IsOfFinOrder (down x) := down.toMonoidHom.isOfFinOrder hx
-    exact Subgroup.mem_bot.mpr (down.injective (horder.eq_one'.trans down.map_one.symm))
-  have : Subsingleton (torsionGeneratedFunctor.obj G) :=
-    ⟨fun x y => Subtype.ext
-      ((Subgroup.mem_bot.mp (h x.property)).trans
-        (Subgroup.mem_bot.mp (h y.property)).symm)⟩
-  exact not_subsingleton G (iso.app G).groupIsoToMulEquiv.symm.injective.subsingleton
+  let d : G ≃* Multiplicative ℤ := MulEquiv.ulift
+  have : Subsingleton (commonKernel G) := ⟨fun x y ↦ Subtype.ext (d.injective
+    ((x.property d.toMonoidHom).trans (y.property d.toMonoidHom).symm))⟩
+  exact not_subsingleton G ((e.app G).groupIsoToMulEquiv.toEquiv.subsingleton_congr.mp this)
 
-private noncomputable def finiteGroupEquiv (G : GrpCat.{u}) [Finite G] :
-    G ≃* torsionGeneratedFunctor.obj G :=
-  (MulEquiv.ofBijective (torsionGenerated G).subtype
-    ⟨Subtype.val_injective, fun x =>
-      ⟨⟨x, Subgroup.subset_closure (isOfFinOrder_of_finite x)⟩, rfl⟩⟩).symm
+private noncomputable def onFinite (G : GrpCat.{u}) [Finite G] : G ≃* kernelFunctor.obj G :=
+  (MulEquiv.ofBijective (commonKernel G).subtype ⟨Subtype.val_injective, fun x ↦ ⟨⟨x, fun h ↦ by
+    apply (pow_eq_one_iff_left (orderOf_pos x).ne').mp
+    rw [← map_pow, pow_orderOf_eq_one, map_one]⟩, rfl⟩⟩).symm
 
-private theorem gal_mul_X (f : ℚ[X]) : Nonempty ((f * X).Gal ≃* f.Gal) := by
-  by_cases hf : f = 0
-  · subst f
-    rw [zero_mul]
-    exact ⟨MulEquiv.refl _⟩
-  refine ⟨MulEquiv.ofBijective (Gal.restrictDvd (dvd_mul_right f X)) ⟨?_, ?_⟩⟩
-  · intro a b hab
-    exact Gal.restrictProd_injective f X (Prod.ext hab (Subsingleton.elim _ _))
-  · exact Gal.restrictDvd_surjective _ (mul_ne_zero hf X_ne_zero)
+/-- Substitution in both directions gives surjections of the two finite Galois groups. -/
+private theorem reflected (f : ℚ[X]) : Nonempty ((f.comp (-X)).Gal ≃* f.Gal) := by
+  have h : (-X : ℚ[X]).natDegree ≠ 0 := by simp
+  refine ⟨MulEquiv.ofBijective _ ((Gal.restrictComp_surjective f _ h).bijective_of_nat_card_le ?_)⟩
+  simpa only [comp_neg_X_comp_neg_X] using
+    Nat.card_le_card_of_surjective _ (Gal.restrictComp_surjective (f.comp (-X)) _ h)
 
 theorem OMA.solution : type_of% @OMA.S_mo_219455.main := by
-  refine ⟨LinearMap.mulRight ℚ X, torsionGeneratedFunctor, torsionGeneratedFunctor_nonidentity, ?_⟩
+  refine ⟨(aeval (-X : ℚ[X])).toLinearMap, kernelFunctor, nonidentity, ?_⟩
   intro f
-  obtain ⟨e⟩ := gal_mul_X f
-  exact ⟨e.trans (MulEquiv.ulift.symm.trans (finiteGroupEquiv (GrpCat.of (ULift f.Gal))))⟩
+  obtain ⟨e⟩ := reflected f
+  exact ⟨e.trans (MulEquiv.ulift.symm.trans (onFinite (GrpCat.of (ULift f.Gal))))⟩
